@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>hs_test_architecture</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+/* Fullscreen overlay that holds the splash GIFs and error notices */
+#status {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background-color: #000000;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+	opacity: 1; /* will be animated during fade-out */
+	z-index: 10;
+}
+
+/* Main logo GIF, centered */
+#status-splash {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: 365px;
+	height: auto;
+	max-width: none;
+	max-height: none;
+	object-fit: initial;
+	pointer-events: none;
+	user-select: none;
+	-webkit-user-drag: none;
+}
+
+/* Secondary text GIF, centered horizontally and 100px below the logo */
+#status-text {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, calc(-50% + 100px));
+	width: auto;
+	height: auto;
+	object-fit: contain;
+	pointer-events: none;
+	user-select: none;
+	-webkit-user-drag: none;
+}
+
+/* Progress bar is not needed, we only show the GIFs */
+#status-progress {
+	display: none !important;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" src="logo.gif" alt="Loading...">
+			<img id="status-text" src="text.gif" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="index.js"></script>
+		<script>
+// NOTE: canvasResizePolicy is set to 2 (Adaptive) to fix the iframe scaling!
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":7191140,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+
+// How long the splash GIFs are shown before starting the fade (milliseconds)
+const SPLASH_DURATION_MS = 3000;
+
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	const splashStartTime = performance.now();
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusOverlay.style.opacity = '1';
+		statusProgress.style.display = 'none'; // never shown
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	// Stepped fade-out: 100% → 66% → 33% → 0% (each step held for 200ms)
+	function startFadeOut() {
+		if (!initializing) return;
+		statusOverlay.style.opacity = '1';
+		setTimeout(() => {
+			statusOverlay.style.opacity = '0.66';
+			setTimeout(() => {
+				statusOverlay.style.opacity = '0.33';
+				setTimeout(() => {
+					statusOverlay.style.opacity = '0';
+					setTimeout(() => {
+						statusOverlay.remove();
+						initializing = false;
+					}, 200);
+				}, 200);
+			}, 200);
+		}, 200);
+	}
+
+	// Wait until both the game is ready and SPLASH_DURATION_MS has elapsed,
+	// then begin the stepped fade-out.
+	function hideStatusAfterSplash() {
+		const elapsed = performance.now() - splashStartTime;
+		const remaining = SPLASH_DURATION_MS - elapsed;
+		if (remaining > 0) {
+			setTimeout(hideStatusAfterSplash, remaining);
+			return;
+		}
+		startFadeOut();
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		// Show the splash overlay immediately (GIFs start playing)
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				// Progress bar hidden – ignore updates
+			},
+		}).then(() => {
+			// Game ready – keep GIFs until the 3‑second minimum is reached,
+			// then run the stepped fade-out.
+			hideStatusAfterSplash();
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>

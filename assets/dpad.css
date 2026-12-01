@@ -1,0 +1,39 @@
+#dpad {
+	position: fixed;
+	bottom: 20px;
+	left: 50%;
+	transform: translateX(-50%);
+	display: none; /* shown only on touch devices via JS */
+	width: 180px;
+	height: 180px;
+	z-index: 1000;
+	touch-action: none;
+	user-select: none;
+}
+
+#dpad .dpad-btn {
+	position: absolute;
+	width: 60px;
+	height: 60px;
+	background: rgba(255, 255, 255, 0.25);
+	border: 1px solid rgba(255, 255, 255, 0.5);
+	border-radius: 8px;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	color: white;
+	font-size: 24px;
+	font-family: sans-serif;
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+#dpad .dpad-up    { top: 0;    left: 60px; }
+#dpad .dpad-down  { bottom: 0; left: 60px; }
+#dpad .dpad-left  { top: 60px; left: 0; }
+#dpad .dpad-right { top: 60px; right: 0; }
+
+#dpad .dpad-btn:active,
+#dpad .dpad-btn.pressed {
+	background: rgba(255, 255, 255, 0.5);
+}
